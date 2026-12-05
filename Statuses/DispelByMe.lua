@@ -8,6 +8,16 @@ local L = setmetatable(PlexusDeDeBuffIconsLocale or {}, {__index = function(t, k
 
 local PlexusFrame = Plexus:GetModule("PlexusFrame")
 
+-- Create dispel type color curve
+local dispelCurve = C_CurveUtil.CreateColorCurve()
+dispelCurve:SetType(Enum.LuaCurveType.Step)
+dispelCurve:AddPoint(0, CreateColor(0.8, 0.0, 0.0, 1)) -- None
+dispelCurve:AddPoint(1, CreateColor(0.2, 0.6, 1.0, 1)) -- Magic
+dispelCurve:AddPoint(2, CreateColor(0.6, 0.0, 1.0, 1)) -- Curse
+dispelCurve:AddPoint(3, CreateColor(0.6, 0.4, 0.0, 1)) -- Disease
+dispelCurve:AddPoint(4, CreateColor(0.0, 0.6, 0.0, 1)) -- Poison
+dispelCurve:AddPoint(9, CreateColor(1.0, 0.5, 0.0, 1)) -- Enrage
+
 local PlexusStatusDispelByMe = _G.Plexus:NewStatusModule("PlexusStatusDispelByMe", "AceTimer-3.0")
 PlexusStatusDispelByMe.menuName = L["Dispelable By Me"]
 
@@ -152,31 +162,17 @@ local function createFrame(status, _name)
         button:SetSize(frameSettings.cornerSize, frameSettings.cornerSize)
         button:EnableMouse(false)
 
-        local Icon = button.icon or button:CreateTexture(nil, "ARTWORK")
-        button.icon = Icon
-        Icon:SetAllPoints()
-        Icon:SetColorTexture(0, 0, 0, 0)
-
-        local Time = button.durationText or button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        button.durationText = Time
-        Time:SetText("")
-        Time:Hide()
-
-        local cooldown = button.cooldown or CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-        button.cooldown = cooldown
-        cooldown:SetAllPoints()
-        cooldown:Hide()
-
-        local text = button.text or button:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        button.text = text
-        text:SetText("")
-        text:Hide()
-
         local colorTex = button.colorTex or button:CreateTexture(nil, "ARTWORK")
         button.colorTex = colorTex
         colorTex:SetAllPoints()
-        local color = status.color
-        colorTex:SetColorTexture(color.r, color.g, color.b, 1)
+        colorTex:SetColorTexture(1, 1, 1, 1)
+
+        button:AddDispelTypeTexture(colorTex, {
+            style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+            showWhenHarmful = true,
+            showWhenHelpful = false,
+            customDispelColorCurve = dispelCurve,
+        })
     end
 end
 
@@ -185,30 +181,47 @@ local function createBorder(status, _name, _indicator)
 
     return function(button)
         button:SetSize(frameSettings.frameWidth, frameSettings.frameHeight)
-
-        -- Create border ON the button, not the unit frame
-        local child = button.childBorder or CreateFrame("Frame", nil, button)
-        button.childBorder = child
         button:EnableMouse(false)
 
-        Mixin(child, BackdropTemplateMixin)
+        local child = button.childBorder or CreateFrame("Frame", nil, button)
+        button.childBorder = child
+        child:SetAllPoints()
 
-        child:SetPoint("TOPLEFT")
-        child:SetPoint("BOTTOMRIGHT")
+        local thickness = frameSettings.borderSize or 1
+        local edges = child.edges
+        if not edges then
+            edges = {
+                top = child:CreateTexture(nil, "OVERLAY"),
+                bottom = child:CreateTexture(nil, "OVERLAY"),
+                left = child:CreateTexture(nil, "OVERLAY"),
+                right = child:CreateTexture(nil, "OVERLAY"),
+            }
+            edges.top:SetPoint("TOPLEFT")
+            edges.top:SetPoint("TOPRIGHT")
+            edges.bottom:SetPoint("BOTTOMLEFT")
+            edges.bottom:SetPoint("BOTTOMRIGHT")
+            edges.left:SetPoint("TOPLEFT", edges.top, "BOTTOMLEFT")
+            edges.left:SetPoint("BOTTOMLEFT", edges.bottom, "TOPLEFT")
+            edges.right:SetPoint("TOPRIGHT", edges.top, "BOTTOMRIGHT")
+            edges.right:SetPoint("BOTTOMRIGHT", edges.bottom, "TOPRIGHT")
+            child.edges = edges
+        end
 
-        child:SetBackdrop({
-            bgFile = nil, -- no fill
-            edgeFile = "Interface\\BUTTONS\\WHITE8X8",
-            edgeSize = frameSettings.borderSize or 1,
-            insets = { left = 1, right = 1, top = 1, bottom = 1 },
-        })
+        edges.top:SetHeight(thickness)
+        edges.bottom:SetHeight(thickness)
+        edges.left:SetWidth(thickness)
+        edges.right:SetWidth(thickness)
 
-        -- Only show border when aura is active
-        if status.color then
-            child:SetBackdropBorderColor(status.color.r, status.color.g, status.color.b, status.color.a or 1)
-            child:Show()
-        else
-            child:Hide()
+        local dispelOpts = {
+            style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+            showWhenHarmful = true,
+            showWhenHelpful = false,
+            customDispelColorCurve = dispelCurve,
+        }
+
+        for _, tex in pairs(edges) do
+            tex:SetColorTexture(1, 1, 1, 1)
+            button:AddDispelTypeTexture(tex, dispelOpts)
         end
     end
 end
