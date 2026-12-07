@@ -267,7 +267,7 @@ function PlexusStatusDispelByMe:ProcessFrame(frameTable)
         if name == "border" then
             indicator = indicator.__owner
         end
-        if type(indicator) == "table" and indicator.GetObjectType and indicator:GetObjectType() == "Button" then
+        if type(indicator) == "table" and indicator.GetObjectType and (indicator:GetObjectType() == "Button" or indicator:GetObjectType() == "Frame") then
             if not frameTable.container then
                 frameTable.container = {}
             end
