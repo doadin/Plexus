@@ -189,14 +189,14 @@ function PlexusFrame.prototype:OnLeave()
 end
 
 function PlexusFrame.prototype:OnShow() --luacheck: ignore 212
-    PlexusFrame:SendMessage("UpdateFrameUnits", "OnShow", nil, self)
+    PlexusFrame:UpdateFrameUnits(nil, "OnShow", nil, self)
     PlexusFrame:SendMessage("Plexus_UpdateLayoutSize")
 end
 
 function PlexusFrame.prototype:OnAttributeChanged(name, value)
     if name == "unit" then
         if self.unit ~= value then
-            return PlexusFrame:SendMessage("UpdateFrameUnits", "OnAttributeChanged", value, self)
+            return PlexusFrame:UpdateFrameUnits(nil, "OnAttributeChanged", value, self)
         end
     elseif self:CanChangeAttribute() then
         if name == "type1" then
@@ -1463,28 +1463,20 @@ function PlexusFrame:OnEnable()
 
     self:RegisterMessage("Plexus_ColorsChanged", "UpdateAllFrames")
 
-    self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateFrameUnits")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateAllFrameUnits")
     if not Plexus:IsClassicWow() then
-        self:RegisterEvent("UNIT_ENTERED_VEHICLE", "SendMessage_UpdateFrameUnits")
-        self:RegisterEvent("UNIT_EXITED_VEHICLE", "SendMessage_UpdateFrameUnits")
+        self:RegisterEvent("UNIT_ENTERED_VEHICLE", "UpdateAllFrameUnits")
+        self:RegisterEvent("UNIT_EXITED_VEHICLE", "UpdateAllFrameUnits")
     end
 
-    self:RegisterMessage("Plexus_RosterUpdated", "SendMessage_UpdateFrameUnits")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllFrameUnits")
 
-    if self.db.profile.throttleUpdates then
-        self.bucket_UpdateFrameUnits = self:RegisterBucketMessage("UpdateFrameUnits", 0.3)
-    else
-        self:RegisterMessage("UpdateFrameUnits")
-    end
+    self:RegisterMessage("UpdateFrameUnits")
 
     Media.RegisterCallback(self, "LibSharedMedia_Registered", "LibSharedMedia_Update")
     Media.RegisterCallback(self, "LibSharedMedia_SetGlobal", "LibSharedMedia_Update")
 
     self:Reset()
-end
-
-function PlexusFrame:SendMessage_UpdateFrameUnits()
-    self:SendMessage("UpdateFrameUnits")
 end
 
 function PlexusFrame:LibSharedMedia_Update(_, mediatype)
@@ -1504,7 +1496,10 @@ function PlexusFrame:PostReset()
     self:UpdateOptionsMenu()
 
     self:ResetAllFrames()
-    self:UpdateFrameUnits()
+    if self.db.profile.enablePrivateAura and Plexus:IsRetailWow() then
+        self:InitializePrivateAuraFrames()
+    end
+    self:UpdateAllFrameUnits()
     self:UpdateAllFrames()
 
     -- different fix for ticket #556, maybe fixes #603 too
@@ -1518,7 +1513,9 @@ function PlexusFrame:RegisterFrame(frame)
 
     self.registeredFrameCount = (self.registeredFrameCount or 0) + 1
     self.registeredFrames[frame:GetName()] = self:InitializeFrame(frame)
-    self:UpdateFrameUnits()
+    if frame:IsVisible() then
+        self:UpdateFrameUnits(nil, "OnShow", nil, frame)
+    end
 end
 
 function PlexusFrame:WithAllFrames(func, ...)
@@ -1662,76 +1659,61 @@ function PlexusFrame:UpdateFrameUnits(_, event, _, changedFrame) --self, event, 
             if Plexus:issecretvalue(guid) then guid = unitid end
 
             if not Plexus:issecretvalue(guid) then
-                --Start Priavte Aura
-                --print(GetTime(), "UpdateFrameUnits for", frame_name, "unitid:", unitid, "guid:", guid, "old_unit:", old_unit, "old_guid:", old_guid)
+                --Start Private Aura - just update anchors, frames are pre-created
                 if Plexus:IsRetailWow() and settings.enablePrivateAura and (old_guid ~= guid or old_unit ~= unitid) then
-                    --print(GetTime(), "Updating Private Auras for", frame_name, "unitid:", unitid, "guid:", guid, "old_unit:", old_unit, "old_guid:", old_guid)
-                    frame.pa = frame.pa or {}
-                    for i = 1, 5 do
-                        -- Create parent frame once
-                        if not frame.pa[i] then
-                            frame.pa[i] = CreateFrame("Button", nil, frame.indicators.bar, BackdropTemplateMixin and "BackdropTemplate")
-                        else
-                            -- Remove old anchors
-                            local id = frame.pa[i].id
-                            if id then
-                                C_UnitAuras.RemovePrivateAuraAnchor(id)
-                                --print(GetTime(), "Removed Private Aura Anchor", id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
-                                frame.pa[i].id = nil
+                    if unitid and self.privateAuraFrames then
+                        for i = 1, 5 do
+                            local paFrame = self.privateAuraFrames[unitid] and self.privateAuraFrames[unitid][i]
+                            if paFrame then
+                                -- Parent and position the frame
+                                paFrame:SetParent(frame.indicators.bar)
+                                paFrame:ClearAllPoints()
+                                local w = settings.PrivateAuraWidth
+                                paFrame:SetPoint("LEFT", frame.indicators.bar, "LEFT", w * i, 0)
+                                paFrame:SetFrameLevel(frame.indicators.bar:GetFrameLevel() + 10)
+                                paFrame:SetFrameStrata("HIGH")
+                                paFrame:Show()
+                                
+                                -- Update anchor only if not already set for this unit/index
+                                if not paFrame.paUnitId or paFrame.paUnitId ~= unitid or not paFrame.id then
+                                    if paFrame.id then
+                                        C_UnitAuras.RemovePrivateAuraAnchor(paFrame.id)
+                                    end
+                                    local anchor = PlexusFrame:MakePAAnchor(paFrame, unitid, i, settings)
+                                    paFrame.id = C_UnitAuras.AddPrivateAuraAnchor(anchor)
+                                    paFrame.paUnitId = unitid
+                                end
                             end
-                            frame.pa[i]:SetParent(frame.indicators.bar)
                         end
-                        -- Position each frame with spacing
-                        --local spacing = 4   -- change this to whatever spacing you want
-                        local w = settings.PrivateAuraWidth
-                        --local pad = settings.PrivateAuraPadding or 2
-                        --local slot = w + pad
-                        --local offset = (i - 3) * slot
-                        frame.pa[i]:ClearAllPoints()
-                        frame.pa[i]:SetPoint("LEFT", frame.indicators.bar, "LEFT", w * i, 0)
-                        frame.pa[i]:SetSize(0.001, 0.001)
-                        frame.pa[i]:EnableMouse(false)
-                        frame.pa[i]:SetFrameLevel(frame.indicators.bar:GetFrameLevel() + 10)
-                        frame.pa[i]:SetFrameStrata("HIGH")
-                        --frame.pa[i].texture = frame.pa[i].texture or frame.pa[i]:CreateTexture()
-                        --frame.pa[i].texture:SetAllPoints(frame.pa[i])
-                        --frame.pa[i].texture:SetTexture(134400)
-                        frame.pa[i]:Show()
-                        -- Add new anchors
-                        local anchor = PlexusFrame:MakePAAnchor(frame.pa[i], unitid, i, settings)
-                        frame.pa[i].id = C_UnitAuras.AddPrivateAuraAnchor(anchor)
-                        --print(GetTime(), "Added Private Aura Anchor", frame.pa[i].id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
                     end
                 elseif Plexus:IsRetailWow() and not settings.enablePrivateAura and (old_unit ~= unitid) then
                     -- Remove old anchors
-                    if frame.pa then
+                    if old_unit and self.privateAuraFrames then
                         for i = 1, 5 do
-                            local id = frame.pa[i].id
-                            if id then
-                                C_UnitAuras.RemovePrivateAuraAnchor(id)
-                                --print(GetTime(), "Removed Private Aura Anchor", id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
-                                frame.pa[i].id = nil
+                            local paFrame = self.privateAuraFrames[old_unit] and self.privateAuraFrames[old_unit][i]
+                            if paFrame and paFrame.id then
+                                C_UnitAuras.RemovePrivateAuraAnchor(paFrame.id)
+                                paFrame.id = nil
+                                paFrame.paUnitId = nil
                             end
                         end
                     end
-                --else
-                --    print(GetTime(), "UpdateFrameUnits for", frame_name, "no guid change detected, skipping private aura update. unitid:", unitid)
                 end
-            --else
-            --    QueueUpdate(unitid)
             end
+            
             if Plexus:IsRetailWow() and not settings.enablePrivateAura then
-                if frame and frame.pa then
+                if old_unit and self.privateAuraFrames then
                     for i = 1, 5 do
-                        local id = frame.pa[i].id
-                        if id then
-                            C_UnitAuras.RemovePrivateAuraAnchor(id)
-                            frame.pa[i].id = nil
+                        local paFrame = self.privateAuraFrames[old_unit] and self.privateAuraFrames[old_unit][i]
+                        if paFrame and paFrame.id then
+                            C_UnitAuras.RemovePrivateAuraAnchor(paFrame.id)
+                            paFrame.id = nil
+                            paFrame.paUnitId = nil
                         end
                     end
                 end
             end
-            --End Priavte Aura
+            --End Private Aura
 
             if not Plexus:issecretvalue(guid) and (old_unit ~= unitid or old_guid ~= guid) then
                 --self:Debug("Updating", frame_name, "to", unitid, guid, "was", old_unit, old_guid)
@@ -1758,113 +1740,71 @@ function PlexusFrame:UpdateFrameUnits(_, event, _, changedFrame) --self, event, 
             frame.unit = nil
             frame.unitGUID = nil
         end
-    else
-        for frame_name, frame in pairs(self.registeredFrames) do
-            if frame:IsVisible() then
-                local old_unit = frame.unit
-                local old_guid = frame.unitGUID
-                local unitid = SecureButton_GetModifiedUnit(frame)
-                      unitid = unitid and gsub(unitid, "petpet", "pet") -- http://forums.wowace.com/showpost.php?p=307619&postcount=3174
-                local guid = unitid and ( (not Plexus.IsSpecialUnit[unitid]) and UnitGUID(unitid) or unitid ) or nil
-                if Plexus:issecretvalue(guid) then guid = unitid end
+    end
+end
 
-                if not Plexus:issecretvalue(guid) then
-                --Start Priavte Aura
-                --print(GetTime(), "UpdateFrameUnits for", frame_name, "unitid:", unitid, "guid:", guid, "old_unit:", old_unit, "old_guid:", old_guid)
-                if Plexus:IsRetailWow() and settings.enablePrivateAura and (old_guid ~= guid or old_unit ~= unitid) then
-                    --print(GetTime(), "Updating Private Auras for", frame_name, "unitid:", unitid, "guid:", guid, "old_unit:", old_unit, "old_guid:", old_guid)
-                    frame.pa = frame.pa or {}
-                    for i = 1, 5 do
-                        -- Create parent frame once
-                        if not frame.pa[i] then
-                            frame.pa[i] = CreateFrame("Button", nil, frame.indicators.bar, BackdropTemplateMixin and "BackdropTemplate")
-                        else
-                            -- Remove old anchors
-                            local id = frame.pa[i].id
-                            if id then
-                                C_UnitAuras.RemovePrivateAuraAnchor(id)
-                                --print(GetTime(), "Removed Private Aura Anchor", id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
-                                frame.pa[i].id = nil
-                            end
-                            frame.pa[i]:SetParent(frame.indicators.bar)
-                        end
-                        -- Position each frame with spacing
-                        --local spacing = 4   -- change this to whatever spacing you want
-                        local w = settings.PrivateAuraWidth
-                        --local pad = settings.PrivateAuraPadding or 2
-                        --local slot = w + pad
-                        --local offset = (i - 3) * slot
-                        frame.pa[i]:ClearAllPoints()
-                        frame.pa[i]:SetPoint("LEFT", frame.indicators.bar, "LEFT", w * i, 0)
-                        frame.pa[i]:SetSize(0.001, 0.001)
-                        frame.pa[i]:EnableMouse(false)
-                        frame.pa[i]:SetFrameLevel(frame.indicators.bar:GetFrameLevel() + 10)
-                        frame.pa[i]:SetFrameStrata("HIGH")
-                        --frame.pa[i].texture = frame.pa[i].texture or frame.pa[i]:CreateTexture()
-                        --frame.pa[i].texture:SetAllPoints(frame.pa[i])
-                        --frame.pa[i].texture:SetTexture(134400)
-                        frame.pa[i]:Show()
-                        -- Add new anchors
-                        local anchor = PlexusFrame:MakePAAnchor(frame.pa[i], unitid, i, settings)
-                        frame.pa[i].id = C_UnitAuras.AddPrivateAuraAnchor(anchor)
-                        --print(GetTime(), "Added Private Aura Anchor", frame.pa[i].id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
-                    end
-                elseif Plexus:IsRetailWow() and not settings.enablePrivateAura and (old_unit ~= unitid) then
-                    -- Remove old anchors
-                    if frame.pa then
-                        for i = 1, 5 do
-                            local id = frame.pa[i].id
-                            if id then
-                                C_UnitAuras.RemovePrivateAuraAnchor(id)
-                                --print(GetTime(), "Removed Private Aura Anchor", id, "for", frame_name, "unitid:", unitid, "guid:", guid, "index:", i)
-                                frame.pa[i].id = nil
-                            end
-                        end
-                    end
-                --else
-                --    print(GetTime(), "UpdateFrameUnits for", frame_name, "no guid change detected, skipping private aura update. unitid:", unitid)
-                end
-            --else
-            --    QueueUpdate(unitid)
-                end
-                if Plexus:IsRetailWow() and not settings.enablePrivateAura then
-                    if frame and frame.pa then
-                        for i = 1, 5 do
-                            local id = frame.pa[i].id
-                            if id then
-                                C_UnitAuras.RemovePrivateAuraAnchor(id)
-                                frame.pa[i].id = nil
-                            end
-                        end
-                    end
-                end
-                --End Priavte Aura
+function PlexusFrame:InitializePrivateAuraFrames()
+    self:Debug("InitializePrivateAuraFrames")
+    if not self.privateAuraFrames then
+        self.privateAuraFrames = {}
+    end
 
-                if not Plexus:issecretvalue(guid) and (old_unit ~= unitid or old_guid ~= guid) then
-                self:Debug("Updating", frame_name, "to", unitid, guid, "was", old_unit, old_guid)
+    local settings = self.db.profile
 
-                if unitid then
-                    frame.unit = unitid
-                    if not Plexus.IsSpecialUnit[unitid] then
-                        frame.unitGUID = guid
-                    else
-                        frame.unitGUID = unitid
-                    end
+    -- Create frames for all 40 possible units
+    for i = 1, 40 do
+        local unitToken = "raid" .. i
+        if not self.privateAuraFrames[unitToken] then
+            self.privateAuraFrames[unitToken] = {}
+        end
 
-                    if guid then
-                        self:UpdateIndicators(frame)
-                    end
-                else
-                    frame.unit = nil
-                    frame.unitGUID = nil
-
-                    self:ClearIndicators(frame)
-                end
-                end
-            elseif Plexus:IsRetailWow() and settings.enablePrivateAura then
-                frame.unit = nil
-                frame.unitGUID = nil
+        local unitFrames = self.privateAuraFrames[unitToken]
+        -- Create 5 aura frames per unit
+        for j = 1, 5 do
+            if not unitFrames[j] then
+                unitFrames[j] = CreateFrame("Button", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate")
+                unitFrames[j]:SetSize(0.001, 0.001)
+                unitFrames[j]:EnableMouse(false)
             end
+        end
+    end
+
+    -- Also create frames for party units
+    for i = 1, 5 do
+        local unitToken = "party" .. i
+        if not self.privateAuraFrames[unitToken] then
+            self.privateAuraFrames[unitToken] = {}
+        end
+
+        local unitFrames = self.privateAuraFrames[unitToken]
+        for j = 1, 5 do
+            if not unitFrames[j] then
+                unitFrames[j] = CreateFrame("Button", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate")
+                unitFrames[j]:SetSize(0.001, 0.001)
+                unitFrames[j]:EnableMouse(false)
+            end
+        end
+    end
+
+    -- Player frame too
+    local playerFrames = self.privateAuraFrames["player"]
+    if not playerFrames then
+        playerFrames = {}
+        self.privateAuraFrames["player"] = playerFrames
+    end
+    for j = 1, 5 do
+        if not playerFrames[j] then
+            playerFrames[j] = CreateFrame("Button", nil, UIParent, BackdropTemplateMixin and "BackdropTemplate")
+            playerFrames[j]:SetSize(0.001, 0.001)
+            playerFrames[j]:EnableMouse(false)
+        end
+    end
+end
+
+function PlexusFrame:UpdateAllFrameUnits()
+    for _, frame in pairs(self.registeredFrames) do
+        if frame:IsVisible() then
+            self:UpdateFrameUnits(nil, "OnShow", nil, frame)
         end
     end
 end
