@@ -263,14 +263,12 @@ do
         self:PartyTransitionCheck()
 
         for guid in pairs(units_added) do
-            updated = true
             self:SendMessage("Plexus_UnitJoined", guid, roster.unitid[guid])
 
             units_added[guid] = nil
         end
 
         for guid in pairs(units_updated) do
-            updated = true
             self:SendMessage("Plexus_UnitChanged", guid, roster.unitid[guid])
 
             units_updated[guid] = nil
