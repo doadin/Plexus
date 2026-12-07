@@ -216,11 +216,6 @@ end
 -- you can't disable the unit_health status, so no need to ever unregister
 function PlexusStatusHealth:PostEnable()
     --self:RegisterMessage("Plexus_UnitJoined")
-    self:RegisterMessage("Plexus_UnitJoined", "UpdateAllUnits")
-    self:RegisterMessage("Plexus_UnitChanged", "UpdateAllUnits")
-    self:RegisterMessage("Plexus_UnitLeft", "UpdateAllUnits")
-
-    --self:RegisterEvent("UNIT_AURA", "UpdateUnit")
     self:RegisterEvent("UNIT_CONNECTION", "UpdateUnit")
     if Plexus:IsRetailWow() or Plexus:IsForeverWow() or Plexus:IsClassicWow() or Plexus:IsCataWow() or Plexus:IsMistWow() then
         self:RegisterEvent("UNIT_HEALTH", "UpdateUnit")
@@ -237,7 +232,9 @@ function PlexusStatusHealth:PostEnable()
     self:RegisterEvent("UNIT_NAME_UPDATE", "UpdateUnit")
 
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateAllUnits")
-    self:RegisterEvent("GROUP_ROSTER_UPDATE", "UpdateAllUnits")
+    self:RegisterMessage("Plexus_UnitJoined", "OnUnitJoined")
+    self:RegisterMessage("Plexus_UnitChanged", "OnUnitChanged")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllUnits")
 
     self:RegisterMessage("Plexus_ColorsChanged", "UpdateAllUnits")
     self:RegisterMessage("Plexus_ExtraUnitsChanged", "ExtraUnitsChanged")
@@ -293,15 +290,7 @@ function PlexusStatusHealth:UpdateAllUnits()
         self.timer = self:ScheduleRepeatingTimer("FrequentHealth", self.db.profile.unit_health.updateFrequency)
     end
     for guid, unitid in PlexusRoster:IterateRoster() do
-        self:Plexus_UnitJoined("UpdateAllUnits", guid, unitid)
-    end
-end
-
-function PlexusStatusHealth:Plexus_UnitJoined(event, guid, unitid)
-    self:Debug("Plexus_UnitJoined guid: ", guid)
-    if unitid then
-        self:UpdateUnit(event, unitid, true)
-        self:UpdateUnit(event, unitid)
+        self:UpdateUnit("UpdateAllUnits", unitid)
     end
 end
 
@@ -439,6 +428,14 @@ function PlexusStatusHealth:FrequentHealth()
     if self.db.profile.unit_health.enableupdateFrequency then
         self:UpdateAllUnits()
     end
+end
+
+function PlexusStatusHealth:OnUnitJoined(_, guid, unitid)
+    self:UpdateUnit("Plexus_UnitJoined", unitid)
+end
+
+function PlexusStatusHealth:OnUnitChanged(_, guid, unitid)
+    self:UpdateUnit("Plexus_UnitChanged", unitid)
 end
 
 function PlexusStatusHealth:IsLowHealth(cur, max)

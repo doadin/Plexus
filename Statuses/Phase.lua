@@ -166,22 +166,24 @@ function PlexusStatusPhase:OnStatusEnable(status)
     if status ~= "phase_status" then return end
 
     self:RegisterEvent("UNIT_PHASE")
-    self:RegisterEvent("GROUP_ROSTER_UPDATE", "GroupChanged")
     self:RegisterEvent("LOADING_SCREEN_DISABLED", "GroupChanged")
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "GroupChanged")
     self:RegisterMessage("Plexus_PartyTransition", "GroupChanged")
-    self:RegisterMessage("Plexus_UnitJoined")
+    self:RegisterMessage("Plexus_UnitJoined", "UpdateUnit")
+    self:RegisterMessage("Plexus_UnitChanged", "UpdateUnit")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllUnits")
 end
 
 function PlexusStatusPhase:OnStatusDisable(status)
     if status ~= "phase_status" then return end
 
     self:UnregisterEvent("UNIT_PHASE")
-    self:UnregisterEvent("GROUP_ROSTER_UPDATE")
     self:UnregisterEvent("LOADING_SCREEN_DISABLED")
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
     self:UnregisterMessage("Plexus_PartyTransition")
     self:UnregisterMessage("Plexus_UnitJoined")
+    self:UnregisterMessage("Plexus_UnitChanged")
+    self:UnregisterMessage("Plexus_RosterUpdated")
 
     self.core:SendStatusLostAllUnits("phase_status")
 end
@@ -208,40 +210,34 @@ function PlexusStatusPhase:UpdateAllUnits()
     end
 end
 
-function PlexusStatusPhase:UpdateUnit(unitid)
-    local guid = UnitGUID(unitid)
-    local reason = UnitPhaseReason(unitid)
+function PlexusStatusPhase:GroupChanged()
+    self:UpdateAllUnits()
+end
+
+function PlexusStatusPhase:UpdateUnit(msg, guid, unitid)
+    -- Handle both direct calls: UpdateUnit(unitid) 
+    -- and message calls: UpdateUnit(msg, guid, unitid)
+    local actualUnitid = unitid or msg
+    if not actualUnitid then return end
+    
+    local actualGuid = guid or UnitGUID(actualUnitid)
+    local reason = UnitPhaseReason(actualUnitid)
     local settings = self.db.profile.phase_status
-	if reason == Enum.PhaseReason.WarMode then
-        self:GainStatus(guid, "WAR_MODE", settings)
-	elseif reason == Enum.PhaseReason.ChromieTime then
-        self:GainStatus(guid, "CHROMIE_TIME", settings)
-	elseif reason == Enum.PhaseReason.Phasing then
-        self:GainStatus(guid, "PHASING", settings)
-	elseif reason == Enum.PhaseReason.Sharding then
-        self:GainStatus(guid, "SHARDING", settings)
+    if reason == Enum.PhaseReason.WarMode then
+        self:GainStatus(actualGuid, "WAR_MODE", settings)
+    elseif reason == Enum.PhaseReason.ChromieTime then
+        self:GainStatus(actualGuid, "CHROMIE_TIME", settings)
+    elseif reason == Enum.PhaseReason.Phasing then
+        self:GainStatus(actualGuid, "PHASING", settings)
+    elseif reason == Enum.PhaseReason.Sharding then
+        self:GainStatus(actualGuid, "SHARDING", settings)
     elseif not reason then
-		self.core:SendStatusLost(guid, "phase_status")
-	end
+        self.core:SendStatusLost(actualGuid, "phase_status")
+    end
 end
 
 function PlexusStatusPhase:UNIT_PHASE(event, unitid)
     self:Debug("UNIT_PHASE event: ", event)
-    if unitid and self.db.profile.phase_status.enable then
-        self:UpdateUnit(unitid)
-    end
-end
-
-function PlexusStatusPhase:GroupChanged()
-    if self.db.profile.phase_status.enable then
-        self:UpdateAllUnits()
-    end
-end
-
-function PlexusStatusPhase:Plexus_UnitJoined(event, guid, unitid)
-    if (not event) or (not guid) or (not unitid) then return end
-    self:Debug("Plexus_UnitJoined event: ", event)
-    self:Debug("Plexus_UnitJoined guid: ", guid)
     if unitid and self.db.profile.phase_status.enable then
         self:UpdateUnit(unitid)
     end

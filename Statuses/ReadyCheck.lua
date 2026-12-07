@@ -147,8 +147,9 @@ function PlexusStatusReadyCheck:OnStatusEnable(status)
     self:RegisterEvent("READY_CHECK")
     self:RegisterEvent("READY_CHECK_CONFIRM")
     self:RegisterEvent("READY_CHECK_FINISHED")
-    self:RegisterEvent("GROUP_ROSTER_UPDATE", "GroupChanged")
-    self:RegisterMessage("Plexus_UnitJoined")
+    self:RegisterMessage("Plexus_UnitJoined", "UpdateUnit")
+    self:RegisterMessage("Plexus_UnitChanged", "UpdateUnit")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllUnits")
 end
 
 function PlexusStatusReadyCheck:OnStatusDisable(status)
@@ -157,8 +158,9 @@ function PlexusStatusReadyCheck:OnStatusDisable(status)
     self:UnregisterEvent("READY_CHECK")
     self:UnregisterEvent("READY_CHECK_CONFIRM")
     self:UnregisterEvent("READY_CHECK_FINISHED")
-    self:UnregisterEvent("GROUP_ROSTER_UPDATE")
     self:UnregisterMessage("Plexus_UnitJoined")
+    self:UnregisterMessage("Plexus_UnitChanged")
+    self:UnregisterMessage("Plexus_RosterUpdated")
 
     self:StopTimer("ClearStatus")
     self.core:SendStatusLostAllUnits("ready_check")
@@ -187,14 +189,19 @@ function PlexusStatusReadyCheck:UpdateAllUnits()
     end
 end
 
-function PlexusStatusReadyCheck:UpdateUnit(unitid)
-    local guid = UnitGUID(unitid)
-    local key = GetReadyCheckStatus(unitid)
+function PlexusStatusReadyCheck:UpdateUnit(msg, guid, unitid)
+    -- Handle both direct calls: UpdateUnit(unitid)
+    -- and message calls: UpdateUnit(msg, guid, unitid)
+    local actualUnitid = unitid or msg
+    if not actualUnitid then return end
+    
+    local actualGuid = guid or UnitGUID(actualUnitid)
+    local key = GetReadyCheckStatus(actualUnitid)
     if key then
         local settings = self.db.profile.ready_check
-        self:GainStatus(guid, key, settings)
+        self:GainStatus(actualGuid, key, settings)
     else
-        self.core:SendStatusLost(guid, "ready_check")
+        self.core:SendStatusLost(actualGuid, "ready_check")
     end
 end
 
@@ -231,14 +238,6 @@ end
 function PlexusStatusReadyCheck:GroupChanged()
     if self.db.profile.ready_check.enable then
         self:UpdateAllUnits()
-    end
-end
-
-function PlexusStatusReadyCheck:Plexus_UnitJoined(event, guid, unitid)
-    self:Debug("Plexus_UnitJoined event: ", event)
-    self:Debug("Plexus_UnitJoined guid: ", guid)
-    if unitid and self.db.profile.ready_check.enable then
-        self:UpdateUnit(unitid)
     end
 end
 

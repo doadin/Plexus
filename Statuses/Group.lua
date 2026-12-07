@@ -56,7 +56,10 @@ function PlexusStatusName:PostInitialize()
 end
 
 function PlexusStatusName:OnStatusEnable()
-    self:RegisterEvent("GROUP_ROSTER_UPDATE", "UpdateAllUnits")
+    self:RegisterMessage("Plexus_UnitJoined", "UpdateUnit")
+    self:RegisterMessage("Plexus_UnitChanged", "UpdateUnit")
+    self:RegisterMessage("Plexus_UnitLeft", "UpdateUnit")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllUnits")
     self:RegisterEvent("PARTY_LEADER_CHANGED", "UpdateAllUnits")
     self:RegisterEvent("PARTY_LOOT_METHOD_CHANGED", "UpdateAllUnits")
 
@@ -84,18 +87,78 @@ function PlexusStatusName:OnStatusDisable(status)
         end
     end
 
-
     self:UnregisterEvent("PLAYER_REGEN_DISABLED")
     self:UnregisterEvent("PLAYER_REGEN_ENABLED")
-
-
-    if not enable then
-        self:UnregisterEvent("GROUP_ROSTER_UPDATE")
-        self:UnregisterEvent("PARTY_LEADER_CHANGED")
-        self:UnregisterEvent("PARTY_LOOT_METHOD_CHANGED")
-    end
+    self:UnregisterEvent("PARTY_LEADER_CHANGED")
+    self:UnregisterEvent("PARTY_LOOT_METHOD_CHANGED")
+    self:UnregisterAllMessages()
 
     self.core:SendStatusLostAllUnits(status)
+end
+
+function PlexusStatusName:UpdateUnit(msg, guid, unitid)
+    if not unitid then return end
+    
+    local inCombat = UnitAffectingCombat("player")
+
+    local leaderDB = self.db.profile.leader
+    local assistantDB = self.db.profile.assistant
+    local looterDB = self.db.profile.master_looter
+
+    local isLeader = UnitIsGroupLeader(unitid)
+    if isLeader and leaderDB.enable and not (inCombat and leaderDB.hideInCombat) then
+        self.core:SendStatusGained(guid, "leader",
+            leaderDB.priority,
+            nil,
+            leaderDB.color,
+            leaderDB.text,
+            nil,
+            nil,
+            "Interface\\GroupFrame\\UI-Group-LeaderIcon"
+        )
+    else
+        self.core:SendStatusLost(guid, "leader")
+    end
+
+    if not isLeader and assistantDB.enable and UnitIsGroupAssistant(unitid) and not (inCombat and assistantDB.hideInCombat) then
+        self.core:SendStatusGained(guid, "assistant",
+            assistantDB.priority,
+            nil,
+            assistantDB.color,
+            assistantDB.text,
+            nil,
+            nil,
+            "Interface\\GroupFrame\\UI-Group-AssistantIcon"
+        )
+    else
+        self.core:SendStatusLost(guid, "assistant")
+    end
+
+    local method, pID, rID = GetLootMethod()
+    local looter
+    if looterDB.enable and not (inCombat and looterDB.hideInCombat) then
+        if method == "master" then
+            if rID then
+                looter = "raid"..rID
+            elseif pID then
+                looter = pID == 0 and "player" or "party"..pID
+            end
+        end
+    end
+
+    if looter and UnitIsUnit(unitid, looter) then
+        self.core:SendStatusGained(guid, "master_looter",
+            looterDB.priority,
+            nil,
+            looterDB.color,
+            looterDB.text,
+            nil,
+            nil,
+            "Interface\\GroupFrame\\UI-Group-MasterLooter"
+        )
+    else
+        self.core:SendStatusLost(guid, "master_looter")
+    end
 end
 
 function PlexusStatusName:UpdateAllUnits()

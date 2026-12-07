@@ -151,9 +151,9 @@ function PlexusStatusRole:OnStatusEnable(status)
 
         self:RegisterMessage("Plexus_PartyTransition", "UpdateAllUnits")
         self:RegisterMessage("Plexus_RosterUpdate", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitJoined", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitChanged", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitLeft", "UpdateAllUnits")
+        self:RegisterMessage("Plexus_UnitJoined", "OnUnitJoined")
+        self:RegisterMessage("Plexus_UnitChanged", "OnUnitChanged")
+        self:RegisterMessage("Plexus_UnitLeft", "OnUnitLeft")
     end
 
     if Plexus:IsClassicWow() then
@@ -163,9 +163,9 @@ function PlexusStatusRole:OnStatusEnable(status)
 
         self:RegisterMessage("Plexus_PartyTransition", "UpdateAllUnits")
         self:RegisterMessage("Plexus_RosterUpdate", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitJoined", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitChanged", "UpdateAllUnits")
-        self:RegisterMessage("Plexus_UnitLeft", "UpdateAllUnits")
+        self:RegisterMessage("Plexus_UnitJoined", "OnUnitJoined")
+        self:RegisterMessage("Plexus_UnitChanged", "OnUnitChanged")
+        self:RegisterMessage("Plexus_UnitLeft", "OnUnitLeft")
     end
 end
 
@@ -206,6 +206,18 @@ function PlexusStatusRole:UpdateAllUnits(event)
     for guid, unit in PlexusRoster:IterateRoster() do
         self:UpdateUnit("UpdateAllUnits", unit, guid)
     end
+end
+
+function PlexusStatusRole:OnUnitJoined(_, guid, unitid)
+    self:UpdateUnit("Plexus_UnitJoined", unitid, guid)
+end
+
+function PlexusStatusRole:OnUnitChanged(_, guid, unitid)
+    self:UpdateUnit("Plexus_UnitChanged", unitid, guid)
+end
+
+function PlexusStatusRole:OnUnitLeft(_, guid, unitid)
+    self.core:SendStatusLost(guid, "role")
 end
 
 function PlexusStatusRole:UpdateUnit(event, unit, guid)

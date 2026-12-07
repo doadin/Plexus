@@ -40,9 +40,10 @@ end
 function PlexusStatusFactions:OnStatusEnable(status)
     self:Debug("OnStatusEnable", status)
     self:RegisterEvent("PLAYER_ENTERING_WORLD", "UpdateAllUnits")
-    self:RegisterEvent("GROUP_ROSTER_UPDATE", "UpdateAllUnits")
     self:RegisterMessage("Plexus_PartyTransition", "UpdateAllUnits")
-    self:RegisterMessage("Plexus_UnitJoined")
+    self:RegisterMessage("Plexus_UnitJoined", "UpdateUnit")
+    self:RegisterMessage("Plexus_UnitChanged", "UpdateUnit")
+    self:RegisterMessage("Plexus_RosterUpdated", "UpdateAllUnits")
 
     self:UpdateAllUnits()
 end
@@ -50,9 +51,10 @@ end
 function PlexusStatusFactions:OnStatusDisable(status)
     self:Debug("OnStatusDisable", status)
     self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-    self:UnregisterEvent("GROUP_ROSTER_UPDATE")
     self:UnregisterMessage("Plexus_PartyTransition")
     self:UnregisterMessage("Plexus_UnitJoined")
+    self:UnregisterMessage("Plexus_UnitChanged")
+    self:UnregisterMessage("Plexus_RosterUpdated")
 
     self:SendStatusLostAllUnits(status)
 end
@@ -67,11 +69,6 @@ function PlexusStatusFactions:UpdateAllUnits()
             self:UpdateUnit("UpdateAllUnits",unit)
         end
     end
-end
-
-function PlexusStatusFactions:Plexus_UnitJoined(_, _, unitid)
-    if IsInInstance() or not unitid then return end
-    self:UpdateUnit("Plexus_UnitJoined",unitid)
 end
 
 function PlexusStatusFactions:UpdateUnit(event, unitid)
