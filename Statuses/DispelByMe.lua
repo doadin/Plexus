@@ -226,12 +226,23 @@ local function createBorder(status, _name, _indicator)
     end
 end
 
-function PlexusStatusDispelByMe:MakeContainers()
+function PlexusStatusDispelByMe:MakeContainers(_, changedFrame)
     local settings = PlexusStatusDispelByMe.db.profile.dispelable_by_me
     if not settings.enable then
         return
     end
     local registeredFrames = PlexusFrame.registeredFrames
+
+    -- If a specific frame was passed (from UpdateFrameUnits message), only process that frame
+    if changedFrame then
+        if not changedFrame.unit then
+            return
+        end
+        self:ProcessFrame(changedFrame)
+        return
+    end
+
+    -- Fallback for when called without arguments
     local count = 0
     for _, frameTable  in pairs(registeredFrames) do
         if frameTable.unit then
@@ -242,66 +253,71 @@ function PlexusStatusDispelByMe:MakeContainers()
         C_Timer.After(1, function() PlexusStatusDispelByMe:MakeContainers() end)
         return
     end
-    for frameName, frameTable in pairs(registeredFrames) do
-        if frameTable.unit then
-            --print("frameTable.unit", frameTable.unit)
-            for name, indicator in pairs(frameTable.indicators) do
-                if name == "border" then
-                    indicator = indicator.__owner
-                end
-                if type(indicator) == "table" and indicator.GetObjectType and indicator:GetObjectType() == "Button" then
-                    if not frameTable.container then
-                        frameTable.container = {}
-                    end
-                    if not frameTable.container[name] then
-                        frameTable.container[name] = CreateFrame('AuraContainer', nil, frameTable, 'CustomAuraContainerTemplate')
-                        frameTable.container[name]:SetUnit(frameTable.unit)
-                        local point, x, y = unpack(Plexus.utility.Indicator.anchor[name])
-                        frameTable.container[name]:SetPoint(point, x, y)
-                    end
-                    if not frameTable.container[name]:HasAuraGroup(frameName .. ":" .. name .. ":" .. "PlexusDispelByMe") then
-                        for status, statusEnabled in pairs(PlexusFrame.db.profile.statusmap[name]) do
-                            if status == "dispelable_by_me" and statusEnabled then
-                                --local candidateFilters = {
-                                --    includeSpellIDs = {
-                                --    --    53563,  -- Beacon of Light
-                                --    },
-                                --    excludeSpellIDs = {
-                                --    --    53563,  -- Beacon of Light
-                                --    },
-                                --}
-                                --candidateFilters.includeSpellIDs[id] = true
-                                local init
-                                if indicator:GetObjectType() == "Button" then
-                                    if name == "border" then
-                                        init = createBorder(self.db.profile[status], name, indicator)
-                                    else
-                                        init = createButton(self.db.profile[status], name)
-                                    end
-                                elseif indicator:GetObjectType() == "Frame" then
-                                    init = createFrame(self.db.profile[status], name)
-                                else
-                                    init = createButton(self.db.profile[status], name)
-                                end
-                                frameTable.container[name]:AddAuraGroup(frameName .. ":" .. name .. ":" .. "PlexusDispelByMe", "HARMFUL|RAID_PLAYER_DISPELLABLE", {
-                                      initializeFrame = init,
-                                      sortMethod = AuraContainerSortMethod.ExpirationOnly,
-                                      sortDirection = AuraContainerSortDirection.Reverse,
-                                      layout = {
-                                         elementSpacing = 5,
-                                         lineSpacing = 5,
-                                      },
-                                      maxFrameCount = 1,
-                                      --candidateFilters = candidateFilters
-                                    }
-                                )
-                                frameTable.container[name]:UpdateAllAuras()
+    for _, frameTable in pairs(registeredFrames) do
+        self:ProcessFrame(frameTable)
+    end
+end
+
+function PlexusStatusDispelByMe:ProcessFrame(frameTable)
+    if not frameTable.unit then
+        return
+    end
+    local frameName = frameTable:GetName()
+    for name, indicator in pairs(frameTable.indicators) do
+        if name == "border" then
+            indicator = indicator.__owner
+        end
+        if type(indicator) == "table" and indicator.GetObjectType and indicator:GetObjectType() == "Button" then
+            if not frameTable.container then
+                frameTable.container = {}
+            end
+            if not frameTable.container[name] then
+                frameTable.container[name] = CreateFrame('AuraContainer', nil, frameTable, 'CustomAuraContainerTemplate')
+                frameTable.container[name]:SetUnit(frameTable.unit)
+                local point, x, y = unpack(Plexus.utility.Indicator.anchor[name])
+                frameTable.container[name]:SetPoint(point, x, y)
+            end
+            if not frameTable.container[name]:HasAuraGroup(frameName .. ":" .. name .. ":" .. "PlexusDispelByMe") then
+                for status, statusEnabled in pairs(PlexusFrame.db.profile.statusmap[name]) do
+                    if status == "dispelable_by_me" and statusEnabled then
+                        --local candidateFilters = {
+                        --    includeSpellIDs = {
+                        --    --    53563,  -- Beacon of Light
+                        --    },
+                        --    excludeSpellIDs = {
+                        --    --    53563,  -- Beacon of Light
+                        --    },
+                        --}
+                        --candidateFilters.includeSpellIDs[id] = true
+                        local init
+                        if indicator:GetObjectType() == "Button" then
+                            if name == "border" then
+                                init = createBorder(self.db.profile[status], name, indicator)
+                            else
+                                init = createButton(self.db.profile[status], name)
                             end
+                        elseif indicator:GetObjectType() == "Frame" then
+                            init = createFrame(self.db.profile[status], name)
+                        else
+                            init = createButton(self.db.profile[status], name)
                         end
-                    else
-                        frameTable.container[name]:SetUnit(frameTable.unit)
+                        frameTable.container[name]:AddAuraGroup(frameName .. ":" .. name .. ":" .. "PlexusDispelByMe", "HARMFUL|RAID_PLAYER_DISPELLABLE", {
+                              initializeFrame = init,
+                              sortMethod = AuraContainerSortMethod.ExpirationOnly,
+                              sortDirection = AuraContainerSortDirection.Reverse,
+                              layout = {
+                                 elementSpacing = 5,
+                                 lineSpacing = 5,
+                              },
+                              maxFrameCount = 1,
+                              --candidateFilters = candidateFilters
+                            }
+                        )
+                        frameTable.container[name]:UpdateAllAuras()
                     end
                 end
+            else
+                frameTable.container[name]:SetUnit(frameTable.unit)
             end
         end
     end

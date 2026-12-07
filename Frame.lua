@@ -1740,6 +1740,7 @@ function PlexusFrame:UpdateFrameUnits(_, event, _, changedFrame) --self, event, 
             frame.unit = nil
             frame.unitGUID = nil
         end
+        self:SendMessage("UpdateFrameUnits", frame)
     end
 end
 
